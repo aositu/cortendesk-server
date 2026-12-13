@@ -38,11 +38,15 @@ const TICKET_PREFIX: &str = "cdw1";
 /// A ticket bound to one target device (console share links).
 const BOUND_TICKET_PREFIX: &str = "cdw2";
 
+/// Shown when the initiator sent no usable console identity at all: not signed
+/// in, or the token it sent is no longer known to the console.
+pub const DENY_SIGNED_OUT: &str =
+    "此设备未登录控制台（或登录已失效），无法发起会话。请先在客户端登录后再试。";
 pub const DENY_UNAPPROVED: &str =
-    "This device is not approved on this server, so it cannot start sessions. Ask your administrator to approve it.";
+    "此设备未在服务器上获得批准，无法发起会话。请联系管理员批准此设备。";
 pub const DENY_INCOMING_ONLY: &str =
-    "This device is set to incoming only. It can be controlled but cannot start sessions.";
-pub const DENY_TARGET: &str = "The remote device is not approved on this server.";
+    "此设备设为仅可被控，不能主动发起会话。";
+pub const DENY_TARGET: &str = "对方设备未在服务器上获得批准，无法接收会话。";
 
 /// What the console sends. Mode "approved" means only approved devices may
 /// use signalling; anything else is open.
@@ -259,7 +263,9 @@ pub fn check_initiator(token: &str, ip: IpAddr, target: &str) -> Result<(), &'st
     }
     match ids.first() {
         Some(id) => Err(snap.denial_for(id)),
-        None if snap.strict() => Err(DENY_UNAPPROVED),
+        // No identity at all. Saying "not approved" here sent people to the
+        // console to approve a device that had simply not signed in.
+        None if snap.strict() => Err(DENY_SIGNED_OUT),
         None => Ok(()),
     }
 }

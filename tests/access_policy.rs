@@ -49,9 +49,10 @@ const PORT_WS_PROXY: i32 = 31226;
 
 const SECRET: &str = "test-link-secret";
 
-const DENY_UNAPPROVED: &str = "This device is not approved on this server";
-const DENY_INCOMING_ONLY: &str = "This device is set to incoming only";
-const DENY_TARGET: &str = "The remote device is not approved on this server.";
+const DENY_SIGNED_OUT: &str = "此设备未登录控制台";
+const DENY_UNAPPROVED: &str = "此设备未在服务器上获得批准";
+const DENY_INCOMING_ONLY: &str = "此设备设为仅可被控";
+const DENY_TARGET: &str = "对方设备未在服务器上获得批准";
 
 // ---- a fake console ---------------------------------------------------------
 
@@ -408,9 +409,9 @@ async fn pending_initiator_is_refused_until_approved() {
     let _initiator = Peer::register(PORT_APPROVE, "appr-pending").await;
 
     let mut conn = punch(PORT_APPROVE, &key, &target.id, "").await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
     let mut conn = request_relay(PORT_APPROVE, &target.id, "").await;
-    assert_relay_refused(&mut conn, DENY_UNAPPROVED).await;
+    assert_relay_refused(&mut conn, DENY_SIGNED_OUT).await;
     assert!(target.forwarded(300).await.is_none(), "nothing reaches the target");
 
     // Approved, but signed out: without IP matching nothing identifies it.
@@ -420,7 +421,7 @@ async fn pending_initiator_is_refused_until_approved() {
     wait_policy(PORT_APPROVE, "allow=2").await;
 
     let mut conn = punch(PORT_APPROVE, &key, &target.id, "").await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
 
     // With IP matching on, the registration from this IP identifies it.
     set_policy(&console, serde_json::json!({
@@ -508,7 +509,7 @@ async fn access_token_and_web_ticket_identify_the_initiator() {
 
     // Nobody else is registered here, so without identity: refused.
     let mut conn = punch(PORT_TOKEN, &key, &target.id, "").await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
 
     let mut conn = punch(PORT_TOKEN, &key, &target.id, "token-of-approved").await;
     assert_forwarded(&mut conn, &target).await;
@@ -516,7 +517,7 @@ async fn access_token_and_web_ticket_identify_the_initiator() {
     let mut conn = punch(PORT_TOKEN, &key, &target.id, &ticket(600)).await;
     assert_forwarded(&mut conn, &target).await;
     let mut conn = punch(PORT_TOKEN, &key, &target.id, &ticket(-5)).await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
 
     // The token decides even when the IP match would let it through.
     let _approved = Peer::register(PORT_TOKEN, "tok-approved").await;
@@ -544,7 +545,7 @@ async fn console_outage_keeps_the_last_policy() {
     sleep(Duration::from_millis(2500)).await;
     let target = Peer::register(PORT_OUTAGE, "out-target").await;
     let mut conn = punch(PORT_OUTAGE, &key, &target.id, "").await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
 
     // Restart with the console still down: the cached snapshot applies.
     drop(hbbs);
@@ -553,7 +554,7 @@ async fn console_outage_keeps_the_last_policy() {
     wait_policy(PORT_OUTAGE, "mode=approved").await;
     let target = Peer::register(PORT_OUTAGE, "out-target").await;
     let mut conn = punch(PORT_OUTAGE, &key, &target.id, "").await;
-    assert_refused(&mut conn, DENY_UNAPPROVED, punch_hole_response::Failure::LICENSE_MISMATCH).await;
+    assert_refused(&mut conn, DENY_SIGNED_OUT, punch_hole_response::Failure::LICENSE_MISMATCH).await;
 }
 
 /// The LAN address a peer gives when asked for its local address reaches the

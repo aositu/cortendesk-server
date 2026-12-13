@@ -14,6 +14,20 @@ of upstream so the two are never mistaken for each other.
 
 ---
 
+## 1.5.2 (2026-12-14)
+
+### hbbs: refusal prompts distinguish signed-out from unapproved, and are Chinese (2026-12-14)
+
+`check_initiator` returned the generic `DENY_UNAPPROVED` text ("This device is
+not approved on this server…") even when the initiator had sent no console
+identity at all, i.e. when it had simply not signed in. Operators read that as
+"approve the device in the console", did so, and still could not connect.
+
+- Added `DENY_SIGNED_OUT`, used when an approved-only policy is enforced and the
+  initiator carries neither a valid ticket nor a known console token.
+- `DENY_UNAPPROVED`, `DENY_INCOMING_ONLY` and `DENY_TARGET` reworded in Chinese
+  to match the operator-facing console language.
+
 ## 1.5.1 (2026-11-05)
 
 ### hbbs: relay uuids checked before forwarding (2026-11-05)
