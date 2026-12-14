@@ -1,0 +1,81 @@
+name: hbbs image
+
+# 编译 musl 版 hbbs，并把替换后的 hbbs 固化进 cortendesk console 镜像，推到 ghcr。
+# 目的：修好的拒绝提示（区分未登录/未批准 + 中文）随镜像走，新服务器只改 compose 的 image 一行。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "libs/hbb_common/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Dockerfile.cortendesk"
+      - ".github/workflows/hbbs-image.yml"
+
+concurrency:
+  group: hbbs-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/aositu/cortendesk
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools protobuf-compiler pkg-config
+          rustup target add x86_64-unknown-linux-musl
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: musl-hbbs
+
+      - name: 编译 hbbs（musl 静态）
+        run: cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: 自检产物
+        run: |
+          ./target/x86_64-unknown-linux-musl/release/hbbs --version
+          file ./target/x86_64-unknown-linux-musl/release/hbbs
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送镜像
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          cp target/x86_64-unknown-linux-musl/release/hbbs ./hbbs.amd64
+          docker build -f Dockerfile.cortendesk \
+            --build-arg HBBS=hbbs.amd64 \
+            -t "$IMAGE:1.24.0-365-$VER" \
+            -t "$IMAGE:1.24.0-365" .
+          docker push "$IMAGE:1.24.0-365-$VER"
+          docker push "$IMAGE:1.24.0-365"
+          echo "pushed $IMAGE:1.24.0-365-$VER"
+
+      - name: 校验镜像内 hbbs 版本
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker run --rm --entrypoint /usr/bin/hbbs "$IMAGE:1.24.0-365-$VER" --version | tee /tmp/ver.txt
+          grep -q "$VER" /tmp/ver.txt

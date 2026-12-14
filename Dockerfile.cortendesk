@@ -1,0 +1,22 @@
+# CortenDesk console 镜像 + 本仓库编译的 hbbs
+#
+# 与手搓的 cortendesk-custom:1.24.0-365 等价，但可复现：
+#   1. 基座 ghcr.io/marcpope/cortendesk:1.24.0（官方 console，Alpine）
+#   2. 客户端会话令牌 30 天 -> 365 天（原镜像里的那处 sed 补丁）
+#   3. 用本仓库编译的 hbbs 覆盖镜像内 hbbs：拒绝提示区分未登录/未批准，且为中文
+#
+# 构建（在仓库根，hbbs 为 musl 静态二进制）：
+#   cargo build --release --target x86_64-unknown-linux-musl
+#   cp target/x86_64-unknown-linux-musl/release/hbbs hbbs.amd64
+#   docker build -f Dockerfile.cortendesk --build-arg HBBS=hbbs.amd64 -t cortendesk-custom:1.24.0-365-1.5.2 .
+FROM ghcr.io/marcpope/cortendesk:1.24.0
+
+ARG HBBS=hbbs.amd64
+
+# 会话令牌有效期：30 天 -> 365 天，与迁移前行为一致
+RUN sed -i 's/public const LIFETIME_DAYS = 30;/public const LIFETIME_DAYS = 365;/' /app/app/Models/ClientToken.php \
+ && grep -n 'LIFETIME_DAYS =' /app/app/Models/ClientToken.php
+
+# 只替换 hbbs；hbbr 不含策略/提示逻辑，保持镜像原样
+COPY ${HBBS} /usr/bin/hbbs
+RUN chmod 755 /usr/bin/hbbs && /usr/bin/hbbs --version
