@@ -60,22 +60,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 用 buildx 直接 --push：镜像层由 buildkit 自己推，
+      # 避免「docker build + docker push」时对 marcpope/cortendesk 底层做跨仓库
+      # blob 挂载失败导致的 unknown blob。
       - name: 构建并推送镜像
         run: |
           set -euo pipefail
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           cp target/x86_64-unknown-linux-musl/release/hbbs ./hbbs.amd64
-          docker build -f Dockerfile.cortendesk \
+          docker buildx build \
+            --file Dockerfile.cortendesk \
             --build-arg HBBS=hbbs.amd64 \
-            -t "$IMAGE:1.24.0-365-$VER" \
-            -t "$IMAGE:1.24.0-365" .
-          docker push "$IMAGE:1.24.0-365-$VER"
-          docker push "$IMAGE:1.24.0-365"
+            --tag "$IMAGE:1.24.0-365-$VER" \
+            --tag "$IMAGE:1.24.0-365" \
+            --provenance=false --sbom=false \
+            --push .
           echo "pushed $IMAGE:1.24.0-365-$VER"
 
       - name: 校验镜像内 hbbs 版本
         run: |
           set -euo pipefail
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          docker pull "$IMAGE:1.24.0-365-$VER"
           docker run --rm --entrypoint /usr/bin/hbbs "$IMAGE:1.24.0-365-$VER" --version | tee /tmp/ver.txt
           grep -q "$VER" /tmp/ver.txt
